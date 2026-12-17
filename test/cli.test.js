@@ -185,7 +185,7 @@ for (const args of [['--provider', 'ibm', 'Hello'], ['--type', 'flac', 'Hello'],
 test('help and major version succeed without API calls', async t => {
   const f = await fixture(t, (req, res) => audio(res));
   const help = await f.run(['--help']); assert.equal(help.code, 0); assert.match(help.stdout, /eleven_v4/);
-  const version = await f.run(['--version']); assert.equal(version.code, 0); assert.match(version.stdout, /4\.0\.0/);
+  const version = await f.run(['--version']); assert.equal(version.code, 0); assert.equal(version.stdout.trim(), 'say2file version 4.1.0');
   assert.equal(f.requests.length, 0);
 });
 for (const [name, env] of [

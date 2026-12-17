@@ -1,6 +1,6 @@
 {
   "name": "say2file",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "main": "say2file.js",
   "scripts": {
     "dev": "bun say2file.js Hello there, this is Paul.",
