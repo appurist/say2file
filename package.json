@@ -1,10 +1,10 @@
 {
   "name": "say2file",
-  "version": "3.1.60127",
+  "version": "4.0.0",
   "main": "say2file.js",
   "scripts": {
     "dev": "bun say2file.js Hello there, this is Paul.",
-    "test": "bun say2file.js -f sample.txt -s",
+    "test": "node --test",
     "start": "bun say2file.js",
     "build:linux": "bun build --compile --target=bun-linux-x64 say2file.js --outfile say2file",
     "build:win": "bun build --compile --target=bun-windows-x64 say2file.js --outfile say2file.exe",

@@ -1,48 +1,23 @@
-# CLAUDE.md
+# Repository guidance
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+say2file 4.x is an ElevenLabs-only text-to-speech CLI, defaulting to eleven_v4.
 
-## Project Overview
+- say2file.js: argument parsing, file/split input, ordered audio writes, optional usage reporting.
+- eleven.js: authenticated fetch calls, paginated v2 voices, live model discovery, native WAV and MP3 synthesis.
+- test/cli.test.js: offline CLI tests using a local mock HTTP server and temporary files.
 
-say2file is a Node.js CLI tool that converts text to speech audio files using two TTS providers:
-- **ElevenLabs** (default, recommended) - uses `eleven.js`
-- **IBM Watson** - uses `ibm-watson-fetch.js` (custom fetch-based implementation replacing the official SDK)
+Use `bun install --frozen-lockfile` or `pnpm install --frozen-lockfile`.
+Run `bun run test` (Node test runner); set CLI_RUNTIME=bun to exercise the Bun CLI.
+Build with `bun run build:win`, `build:linux`, `build:mac-x64`, or `build:mac-arm64`.
 
-## Commands
+Configuration: ELEVENLABS_API_KEY (preferred), LABSKEY (legacy), LABSURL (optional).
+Bun loads .env automatically; Node supports --env-file=.env.
+CLI --key/--url override environment configuration for all operations.
 
-```bash
-# Run with text from command line
-pnpm dev                          # runs: node say2file.js Hello there, this is Paul.
-
-# Run with input from file (split mode)
-pnpm test                         # runs: node say2file.js -f sample.txt -s
-
-# Build executables (uses pkg)
-pnpm build                        # builds for current platform
-pnpm build:win                    # Windows x64
-pnpm build:linux                  # Linux x64
-pnpm build:mac                    # macOS x64
-```
-
-## Configuration
-
-Requires API keys in `.env` file (copy from `.env-example`):
-- `LABSKEY` - ElevenLabs API key (required for ElevenLabs)
-- `IBMKEY` and `IBMURL` - IBM Watson credentials (required for IBM)
-- `LABSURL` - Optional ElevenLabs URL override
-
-## Architecture
-
-**Entry Point**: `say2file.js`
-- Parses CLI arguments using `arg` library
-- Routes to appropriate provider based on `-p` flag (eleven/11 or ibm/watson)
-- Supports file input (`-f`) with optional split mode (`-s`) for line-by-line audio generation
-
-**Provider Modules**:
-- `eleven.js` - ElevenLabs API wrapper with semaphore-controlled API calls, handles voice listing, user quota info, and speech synthesis
-- `ibm-watson-fetch.js` - Lightweight fetch-based IBM Watson TTS client with WAV header repair functionality (replaces heavy SDK dependency)
-
-**Key Design Decisions**:
-- Uses `async-mutex` Semaphore to serialize ElevenLabs API calls
-- IBM Watson implementation includes manual WAV header repair for streaming audio
-- Free tier ElevenLabs users are auto-downgraded to `mp3_44100_128` format
+Model versions and endpoint versions are independent. Synthesis uses /v1/text-to-speech;
+voice listing uses /v2/voices with has_more/next_page_token pagination.
+Use native wav_* formats, never raw PCM for .wav files. Preserve explicit format requests.
+Do not hardcode plan restrictions or force old model-specific voice settings.
+API and write errors must propagate to a nonzero CLI exit status.
+IBM support was removed in v4; see README.md for migration details.
+Keep bun.lock and pnpm-lock.yaml synchronized when updating dependencies.

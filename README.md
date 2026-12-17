@@ -1,114 +1,102 @@
 # say2file
-Text-to-speech, speaks text into a sound file.
 
-[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=bugs)](https://sonarcloud.io/summary/new_code?id=appurist_say2file) 
-[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=appurist_say2file)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=appurist_say2file)
-[![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=appurist_say2file)
-[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=appurist_say2file)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=appurist_say2file&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=appurist_say2file)
+Convert text to MP3 or WAV files and transcribe audio files with ElevenLabs. Speech generation defaults to **Eleven v4** (`eleven_v4`) with George's voice.
 
+## Setup
 
-This utility supports two different AI-based text-to-speech providers:
-- [ElevenLabs' text-to-speech API](https://docs.elevenlabs.io/) (recommended)
-- [IBM's Watson AI text-to-speech API](https://cloud.ibm.com/services/text-to-speech/) (also supported)
+Use Bun, or Node.js 22 or newer. Install dependencies:
 
-When enabled with an API key from the provider, it can to convert text to one or more audio files.
-
-## API KEY REQUIRED
-
-Both providers require an API key. This utility does not provide the required API key, however you can register for one by:
-- creating an account on [https://elevenlabs.io](https://elevenlabs.io) and getting your API key from your profile (see documentation here: https://docs.elevenlabs.io/api-reference/quick-start/authentication). Or, by
-- creating an account on [https://cloud.ibm.com/](https://cloud.ibm.com/) and [searching for "text-to-speech"](https://cloud.ibm.com/services/text-to-speech/) in the list of services. The free tier provides text-to-speech usage limits that are ample for most personal projects, or
-
-
-
-## Configuration
-
-Copy `.env-sample` to `.env` and place in the current folder in order to avoid needing to specify configuration parameters on the command line. See the `.env-example` file:
-- For **ElevenLabs**, you only need to add the API key from your profile to the `.env` file. Define a `LABSKEY=api-key-here` (see above) in the `.env` file and you're good to go.
-- For **IBM Watson**, you should define a pair of definitions in the `.env` file: the `IBMKEY` (the API key) and the `IBMURL` (service link) must be defined.
-
-**Note:** It is also possible to define *both* providers, and switch back and forth on the command line with the `-p` option.
-
-With this in place, you can simply run:
-- `say2file -l` to get a list of available voices, or
-- `say2file "Hello there."` to generate a corresponding `audio.mp3` file.You can also run
-- `say2file -f sample.txt` to read the `sample.txt` file and convert it to audio, or
-- `say2file -f sample.txt -s` to split the file into multiple audio files.
-
-These are just some examples. See the syntax below for more options.
-
-## Syntax
-
-```
-say2file [options] [optional text to convert to audio]
-Options: --file or -f with filename (input text file)
-         --split or -s (split the input text file into multiple output files)
-         --out or -o with rootname (produces rootname.type or rootname-n.type)
-         --provider or -p with provider(ibm, watson, eleven or 11. default is eleven)
-         --list or -l (to list available voices)
-         --key or -k with the API key to use (if not in .env)
-         --version or -v (show version)
-         --help or -h or -? (this help)
-
-Addition options when using the ElevenLabs provider:
-         --voice or -w (who), choices: default or voice-ID
-         --model or -m, choices: e1, m1, m2 for english/multilingual
-         --type or -t with type, choices: mp3 or wav
-         --rate or -r with rate, mp3 choices: 64, 96, 128, or 192
-                                 wav choices: 16000, 22050, 24000, or 44100
-
-Addition options when using the IBM Watson provider:
-         --url or -u with the service URL to use (if not in .env)
-         --voice or -w (who), choices: michael olivia kevin lisa allison henry james kate charlotte craig madison
-         --type or -t with type, choices: wav, mp3, mpeg, flac, ogg
-         --rate or -r with rate, sample rate: default is 44100
-
-For IBM, the voice can can be: michael, olivia, kevin, lisa, allison, henry, james, kate, charlotte, craig, or madison.
-
-For ElevenLabs, please use the --list or -l option to see the available voices and their IDs. You will need to specify the ID when using the --voice or -w option with ElevenLabs.
+```sh
+bun install --frozen-lockfile
 ```
 
-**Note:** Free tier users of *ElevenLabs* are limited to `mp3_44100_128` format (MP3 output with 44100 Hz at 128 kbps audio files). If you're a free tier user, for best quality, you should avoid specifying the `--format` or `--rate` options and let this utility use the default values. There is also a problem with downloading .wav files from ElevenLabs, so you should avoid specifying the `--type` option as well, or use `--provider ibm` to use IBM Watson instead for WAV audio.
+Copy `.env-example` to `.env` and set your key:
 
-### Voices
-
-You can sample a list of community voices to add to your collection here: https://elevenlabs.io/voice-library and, once added, they will show up in your `--list` output. This will provide the ID. For example, if I add the distinguished older British "Edwin" to *my* library, it shows as custom ID `dcvIfKGCH8jXVgG77zhi`. Similarly, your custom ones will be at the end of the list. I can then use this ID to generate audio with the `--voice` option:
-
-
-```
-say2file -w dcvIfKGCH8jXVgG77zhi "Hello there."
+```dotenv
+ELEVENLABS_API_KEY=your-api-key
+# Optional: LABSURL=https://api.elevenlabs.io
 ```
 
-You can do the same with your own custom IDs added to [your ElevenLabs library](https://elevenlabs.io/voice-library) through the ElevenLabs website.
+Bun loads `.env` automatically. Legacy `LABSKEY` is still supported; `ELEVENLABS_API_KEY` takes precedence. CLI `--key` and `--url` override environment values for every API operation. For Node, use `node --env-file=.env say2file.js ...`, or export the environment variables yourself.
 
-## Example Usage
+## Usage
 
-There are two forms of use: simple text on the command line, or text read from a file. Text read from a file can be split into multiple separate audio output files if the `-s` option is specified:
+```sh
+bun say2file.js "Hello there."
+bun say2file.js --list
+bun say2file.js --models
+bun say2file.js --voice YOUR_VOICE_ID "[whispers] Hello there."
+bun say2file.js --model eleven_v3 "Hello there."
+bun say2file.js --model m2 --file sample.txt
+bun say2file.js --file sample.txt --split --out chapter
+bun say2file.js --type wav --rate 24000 "Hello there."
+bun say2file.js --usage "Hello there."
+```
 
-> `say2file Hello there, this is some text.`
+Compiled executables accept the same arguments without the `bun say2file.js` prefix. Run `--help` for the full syntax.
 
-This produces an `audio.mp3` output file, using the `en-US_MichaelV3Voice` (Michael) default voice that says the text provided.
+| Option | Purpose |
+| --- | --- |
+| `--file`, `-f FILE` | Read UTF-8 text from a file |
+| `--split`, `-s` | Generate a numbered file per nonempty, uncommented line |
+| `--out`, `-o NAME` | Output root name; defaults to `audio` |
+| `--voice`, `-w ID` | Voice ID from `--list`; defaults to George (`JBFqnCBsd6RMkjVDRZzb`) |
+| `--model`, `-m ID` | Model ID; defaults to `eleven_v4` |
+| `--list`, `-l` | Fetch all pages of account voices |
+| `--models` | Discover currently available text-to-speech models |
+| `--transcribe`, `-x` | Write one text transcript from the supplied audio files |
+| `--type`, `-t TYPE` | `mp3` (default) or `wav` |
+| `--rate`, `-r RATE` | MP3 kbps: 64, 96, 128 (default), 192; WAV Hz: 16000, 22050, 24000, 44100 (default) |
+| `--key`, `-k KEY` | Override the environment API key |
+| `--url`, `-u URL` | Override the API base URL |
+| `--usage` | Show subscription usage after generation |
+| `--version`, `-v` | Show version |
+| `--help`, `-h`, `-?` | Show help |
 
-Quotes around the remaining commandline options are not required, but are recommended if you have spaces in your text.
+Command-line text takes precedence over `--file`. Blank lines and lines whose first non-space character is `#` are ignored. Without `--split`, the remaining lines are joined into one generation. With `--split`, files are written in input order as `chapter-1.mp3`, `chapter-2.mp3`, etc. Each output is fully written before the next generation starts.
 
-> `say2file -p ibm -t wav "Hello there, this is some text."`
+## Transcribe audio files
 
-This produces an `audio.wav` output file, using IBM Watson with the `en-US_MichaelV3Voice` (Michael) default voice that says the text provided on the rest of the line.
+```sh
+bun say2file.js -x "first recording.mp3" second.wav -o transcript.txt
+```
 
-> `say2file -p 11 "Hello there, this is some text."`
+The CLI transcribes each file with Scribe v3 and writes one UTF-8 text file with a section per input, in command-line order. The text contains the transcript of each recording. Output defaults to `transcript.txt`. The CLI writes the output only after all files succeed.
 
-This produces an `audio.mp3` output file, using the `say2file` default ElevenLabs voice. Since this is the default provider, the `-p` option is not actually required.
+Use `--model` to select a different transcription model. The key must have Speech to Text access. Transcription uses the [ElevenLabs batch endpoint](https://elevenlabs.io/docs/api-reference/speech-to-text/convert).
 
-> `say2file -f sample.txt -s`
+## Models, voices, and API compatibility
 
-This reads a `sample.txt` input file and for each line splits the file (`-s`) by lines and finds (in this case) three uncommented lines to produce multiple audio files named `audio-1.wav`, `audio-2.wav` and `audio-3.wav`.
+Eleven v4 is the default. Select v3 with `--model eleven_v3` (or `v3`) and multilingual v2 with `--model eleven_multilingual_v2` (or `m2`). Full model IDs are passed through, so newly available TTS models need no CLI update. `v4` also aliases `eleven_v4`; older `e1`, `e2`, and `m1` aliases remain for compatibility, subject to API availability. See the [current model reference](https://elevenlabs.io/docs/overview/models).
 
-> `say2file -t mp3 -r 22050 -w kate -o voice Hello there.`
+The client uses the current [create-speech endpoint](https://elevenlabs.io/docs/api-reference/text-to-speech/convert), `POST /v1/text-to-speech/{voice_id}`, with an explicit model and output format. The model version is independent of the endpoint version. Voice/model defaults are left to the API; the client no longer forces older voice settings onto newer models. Delivery tags such as `[whispers]` are passed through as text.
 
-This produces a single MP3 file using Kate's voice (en-GB) with a sample rate of 22050 in `voice.mp3` where the audio is saying 'Hello there.' from the command line rather than a file.
+Voice discovery uses [paginated `GET /v2/voices`](https://elevenlabs.io/docs/api-reference/voices/search). Use a returned voice ID with `--voice`. The old bundled voice snapshot has been removed because account access and voice availability change. The legacy `paulca` alias remains, but requires access to that voice.
 
-> `say2file -t=mp3 -r=22050 -w=kate -o=voice Hello there.`
+MP3 defaults to `mp3_44100_128`. WAV requests use native `wav_*` output, preserving the API's RIFF/WAV headers. Some output formats require a paid plan; requests are never silently downgraded. Authentication, permission, rate-limit, network, and file-write failures print an error to stderr and exit with a nonzero status. API calls time out after two minutes. Requests are not automatically retried, to avoid duplicate paid generation.
 
-This is the same command with alternate syntax.
+`--usage` calls `/v1/user/subscription` after successful generation. It requires subscription-read permission; an error there fails the command even though audio may already have been saved. Normal generation does not require subscription-read permission.
+
+## Migrating from 3.x
+
+- IBM Watson support, its credentials, and its audio-format options have been removed. `--provider ibm` and `--provider watson` now fail with a migration message. `-p eleven` and `-p 11` remain accepted.
+- The default model changes from multilingual v2 to Eleven v4. Use `--model m2` to retain multilingual v2.
+- The default voice changes from the old Michael ID to George. Pass your previous voice ID explicitly if required.
+- MP3 now defaults to 128 kbps. Explicit `--rate 192` is honored and can fail if your plan does not support it.
+- WAV files now contain native WAV output rather than raw PCM with a `.wav` extension.
+- Usage reporting is opt-in with `--usage`.
+- Errors now return a failing exit status, including failed listing and output writes.
+
+## Development
+
+```sh
+bun run test
+bun run build:win
+bun run build:linux
+bun run build:mac-x64
+bun run build:mac-arm64
+```
+
+`pnpm install --frozen-lockfile` and `pnpm test` are also supported. Keep both `bun.lock` and `pnpm-lock.yaml` current when dependencies change.
+
+Tests use a local mock HTTP API and temporary files; no ElevenLabs credentials or paid requests are used. To run the same CLI tests against Bun, set `CLI_RUNTIME=bun` before running `node --test`. CI runs both runtimes before building release binaries.

@@ -1,147 +1,114 @@
-const Semaphore = require('async-mutex').Semaphore;
+const { Semaphore } = require('async-mutex');
+const { openAsBlob } = require('node:fs');
+const { basename } = require('node:path');
 
-const LABSURL = process.env.hasOwnProperty("LABSURL") ? process.env["LABSURL"] : "https://api.elevenlabs.io";
-const LABSKEY = process.env.hasOwnProperty("LABSKEY") ? process.env["LABSKEY"] : null;
-
+const LABSURL = process.env.LABSURL || 'https://api.elevenlabs.io';
+const LABSKEY = process.env.ELEVENLABS_API_KEY || process.env.LABSKEY;
+const DEFAULT_VOICE = 'JBFqnCBsd6RMkjVDRZzb'; // George
+const DEFAULT_MODEL = 'eleven_v4';
+const DEFAULT_TRANSCRIPTION_MODEL = 'scribe_v3';
 const PAULCA_VOICE = 'EcOnXAJ3e2odu7bmr9M9';
-const YOUTUBE_VOICE = 'LQj2X4OpUuX9YFC5sCDw';
-const MICHAEL_VOICE = 'flq6f7yk4E4fJM5XTYuZ';
-const MATTHEW_VOICE = 'Yko7PKHZNXotIFUBG7I9';
-
-const DEFAULT_VOICE = MICHAEL_VOICE;
-
-const DEFAULT_MODEL = 'eleven_multilingual_v2';
-
-const DEFAULT_URL = "https://api.elevenlabs.io";
-let apiURL = LABSURL ?? DEFAULT_URL;
-let apiKey = LABSKEY;
-
-let cachedUser = null;
-
-const semaphore = new Semaphore(1);
-
-function init(url, key) {
-  apiURL = url ?? apiURL;
-  apiKey = key ?? apiKey;
-  return { apiURL, apikey: apiKey};
-}
-
+const MODEL_ALIASES = {
+  v3: 'eleven_v3', v4: 'eleven_v4',
+  m2: 'eleven_multilingual_v2',
+  e1: 'eleven_monolingual_v1', e2: 'eleven_monolingual_v2', m1: 'eleven_multilingual_v1'
+};
 const FORMATS = [
   'mp3_44100_64', 'mp3_44100_96', 'mp3_44100_128', 'mp3_44100_192',
-  'pcm_16000', 'pcm_22050', 'pcm_24000', 'pcm_44100'
+  'wav_16000', 'wav_22050', 'wav_24000', 'wav_44100'
 ];
+let apiURL = LABSURL.replace(/\/+$/, '');
+let apiKey = LABSKEY;
+const semaphore = new Semaphore(1);
 
-async function apiCall(method, relativeURL, _headers, body) {
-  return await semaphore.runExclusive(async () => {
-    try {
-      const headers = Object.assign({},
-        {
-          "Content-Type": "application/json",
-          "xi-api-key": apiKey
-        },
-        ..._headers);
-      let options = {
-        method: method || "GET",
-        headers: headers,
-      }
-      if (body) {
-        options.body = typeof body === "string" ? body : JSON.stringify(body);
-      }
+function init(url = LABSURL, key = LABSKEY) {
+  apiURL = url.replace(/\/+$/, '');
+  const parsed = new URL(apiURL);
+  if (!['https:', 'http:'].includes(parsed.protocol)) throw new Error('API URL must use HTTP or HTTPS');
+  apiKey = key;
+}
 
-      return await fetch(apiURL + relativeURL, options);
-    } catch (err) {
-      console.log("apiCall: " + err.message);
+async function apiCall(method, path, body, accept = 'application/json') {
+  if (!apiKey) throw new Error('An ElevenLabs API key is required: use --key, ELEVENLABS_API_KEY, or LABSKEY');
+  return semaphore.runExclusive(async () => {
+    const isMultipart = body instanceof FormData;
+    const headers = { 'xi-api-key': apiKey, Accept: accept };
+    if (body && !isMultipart) headers['Content-Type'] = 'application/json';
+    const response = await fetch(apiURL + path, {
+      method,
+      headers,
+      body: isMultipart ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(120000)
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      let message = text || response.statusText;
+      try {
+        const data = JSON.parse(text);
+        const detail = data.detail;
+        message = detail?.message ?? data.message ??
+          (typeof detail === 'string' ? detail : JSON.stringify(detail ?? data));
+      } catch { /* Preserve non-JSON error bodies. */ }
+      throw new Error(`ElevenLabs ${response.status}: ${message}`);
     }
+    return response;
   });
 }
 
-async function getUser() {
-  try {
-    const response = await apiCall("GET", "/v1/user", [], null);
-    const data = await response.json();
-    // console.log("user: " + JSON.stringify(data, null, 2));
-    cachedUser = data;
-    return data;
-  } catch (err) {
-    console.log("getUser: " + err.message);
-  }
-  cachedUser = null;
-  return null;
-}
-
 async function listVoices() {
-  try {
-    const response = await apiCall("GET", "/v1/voices", [], null);
+  const voices = [];
+  const seenTokens = new Set();
+  let token;
+  while (true) {
+    const query = new URLSearchParams({ page_size: '100' });
+    if (token) query.set('next_page_token', token);
+    const response = await apiCall('GET', `/v2/voices?${query}`);
     const data = await response.json();
-    // console.log("listVoices: " + JSON.stringify(data, null, 2));
-    return data;
-  } catch (err) {
-    console.log("listVoices: " + err.message);
+    if (!Array.isArray(data.voices)) throw new Error('Invalid ElevenLabs voices response');
+    voices.push(...data.voices);
+    if (!data.has_more) return { voices };
+    token = data.next_page_token;
+    if (typeof token !== 'string' || !token || seenTokens.has(token)) {
+      throw new Error('Invalid ElevenLabs voices pagination token');
+    }
+    seenTokens.add(token);
   }
-  return null;
 }
 
-async function synthesize(ttsOptions) {
-  try {
-    const user = await getUser();
-    const tierLevel = user?.subscription?.tier ?? 'free';
-    const isMP3 = ttsOptions.output_format.startsWith("mp3_");
-    if (tierLevel === 'free') {
-      if (ttsOptions.output_format === 'mp3_44100_192') {
-        console.log("Free tier is limited to mp3_44100_128 format.");
-        ttsOptions.output_format = 'mp3_44100_128';
-      }
-    }
-    const acceptType = isMP3 ? 'audio/mpeg' : 'audio/wav';
-    const headers = [{"Accept": acceptType}];
-    const output_format = ttsOptions.output_format;
-    let model_id = ttsOptions.model_id;
-    switch (ttsOptions.model_id) {
-      case 'e1': model_id = 'eleven_monolingual_v1'; break;
-      case 'e2': model_id = 'eleven_monolingual_v2'; break;
-      case 'm1': model_id = 'eleven_multilingual_v1'; break;
-      case 'm2': model_id = 'eleven_multilingual_v2'; break;
-      case '': model_id = DEFAULT_MODEL; break;
-      case null: model_id = DEFAULT_MODEL; break;
-      case undefined: model_id = DEFAULT_MODEL; break;
-    }
-    console.log("Using model: " + model_id);
-    // let body = Object.assign({}, ttsOptions, { "voice_id": ttsOptions?.voice_id });
-    let body = Object.assign({},
-      ttsOptions,
-      {
-        model_id: model_id,
-        voice_settings : {
-          "stability": 0.75,
-          "similarity_boost": 0.75,
-          "style": 0.0,
-        }
-      });
-    delete body.output_format;
-    const response = await apiCall("POST", `/v1/text-to-speech/${ttsOptions?.voice_id}?output_format=${output_format}`, headers, body);
-    if (response.ok) {
-      // console.log(response.status, response.statusText, response.type, response.bodyUsed)
-      return response.body;
-    } else {
-      if (response.type === 'basic') {
-        const json = await response.text();
-        const data = JSON.parse(json);
-        const detail = data?.detail;
-        const msg = detail?.message ?? data?.message ?? response.statusText ?? detail ?? json;
-        // console.log(response.status, response.statusText, response.type, msg);
-        throw new Error(response.status + " " + msg);
-      }
-      // return msg;
-      throw new Error(response.status + " " + response.statusText);
-    }
-  } catch (err) {
-    // console.log("synthesize: " + err.message);
-    throw err;
-  }
-  // return null;
+async function listModels() {
+  const response = await apiCall('GET', '/v1/models');
+  const models = await response.json();
+  if (!Array.isArray(models)) throw new Error('Invalid ElevenLabs models response');
+  return models.filter(model => model.can_do_text_to_speech);
+}
+
+async function getSubscription() {
+  const response = await apiCall('GET', '/v1/user/subscription');
+  return response.json();
+}
+
+async function transcribe(filename, model = DEFAULT_TRANSCRIPTION_MODEL) {
+  const form = new FormData();
+  form.set('model_id', model);
+  form.set('file', await openAsBlob(filename), basename(filename));
+  const response = await apiCall('POST', '/v1/speech-to-text', form);
+  const result = await response.json();
+  if (typeof result?.text !== 'string') throw new Error('Invalid ElevenLabs transcript response');
+  return result.text;
+}
+
+async function synthesize({ voice_id = DEFAULT_VOICE, output_format = 'mp3_44100_128', model_id = DEFAULT_MODEL, text }) {
+  if (!FORMATS.includes(output_format)) throw new Error('Unsupported audio format: ' + output_format);
+  const model = MODEL_ALIASES[model_id] || model_id;
+  // Let the API use the voice/model defaults instead of forcing v2 voice settings onto newer models.
+  const response = await apiCall('POST',
+    `/v1/text-to-speech/${encodeURIComponent(voice_id)}?output_format=${encodeURIComponent(output_format)}`,
+    { text, model_id: model }, output_format.startsWith('mp3_') ? 'audio/mpeg' : 'audio/wav');
+  if (!response.body) throw new Error('ElevenLabs returned no audio');
+  return response.body;
 }
 
 module.exports = {
-  LABSURL, LABSKEY, FORMATS,
-  DEFAULT_VOICE, PAULCA_VOICE, YOUTUBE_VOICE,
-  init, getUser, listVoices, synthesize };
+  LABSURL, LABSKEY, DEFAULT_VOICE, DEFAULT_MODEL, PAULCA_VOICE, MODEL_ALIASES, FORMATS,
+  DEFAULT_TRANSCRIPTION_MODEL, init, listVoices, listModels, getSubscription, synthesize, transcribe
+};
